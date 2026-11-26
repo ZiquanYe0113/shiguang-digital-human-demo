@@ -97,6 +97,37 @@ function render() {
   const index = controls.indexOf(current), selection = index >= 0 ? [current.selectionStart,current.selectionEnd] : [];
   const top = stage.scrollTop;
   const fragment = document.createDocumentFragment(); children(template.content,fragment,data);
+  const container = fragment.querySelector('.container');
+  if (name === 'index' && data.subMode === 'chat') {
+    const panel = document.createElement('section'); panel.className = 'story-tools';
+    const label = document.createElement('p'); label.textContent = '虚构角色：奶奶 · 剧情演示'; panel.append(label);
+    for (const prompt of ['今天有点累','讲讲你小时候','桂花糕怎么做？']) {
+      const button = document.createElement('button'); button.type = 'button'; button.textContent = prompt;
+      button.disabled = data.currentStatus === 'thinking';
+      button.onclick = () => { active.setData({inputValue:prompt}); active.sendText(); };
+      panel.append(button);
+    }
+    container?.querySelector('.chat-section')?.before(panel);
+  }
+  if (name === 'digital') {
+    const panel = document.createElement('section'); panel.className = 'story-tools example-grid';
+    for (const [caption,path,key] of [['选用奶奶形象','./grandma.jpg','portrait'],['选用庭院场景','./courtyard.jpg','scene']]) {
+      const button = document.createElement('button'), img = document.createElement('img');
+      const selected = key === 'portrait' ? data.userImages.includes(path) : data.sceneImage === path;
+      button.type = 'button'; button.setAttribute('aria-pressed',selected); img.src = path; img.alt = '';
+      button.append(img, document.createTextNode(selected ? caption.replace('选用','已选') : caption));
+      button.onclick = () => {
+        if (data.isGenerating || selected) return;
+        if (key === 'portrait' && data.userImages.length >= 9) return notice('最多选择 9 张形象图');
+        if (key === 'portrait') {
+          wx.setStorageSync('digitalAvatar',path);
+          active.setData({userImages:[...data.userImages,path],uploadedImageUrls:[],videoUrl:'',statusText:'已选奶奶形象'});
+        } else active.setData({sceneImage:path,uploadedSceneUrl:'',videoUrl:'',statusText:'已选庭院场景'});
+      };
+      panel.append(button);
+    }
+    container?.firstElementChild?.after(panel);
+  }
   stage.replaceChildren(fragment); stage.scrollTop = top;
   if (index >= 0) {
     const target = stage.querySelectorAll('input,textarea,select')[index];
@@ -209,7 +240,9 @@ async function mockRequest(opts) {
   const path=new URL(opts.url,'http://offline.invalid').pathname, input=opts.data || {};
   let data={success:true};
   if (path==='/api/chat' || path==='/api/voice-chat') {
-    const content=input.message || '语音示例'; const reply='【演示回复】我听到你说：'+content;
+    const content=input.message || '语音示例';
+    if (!(wx.getStorageSync('chatHistory') || []).length) Story.reset();
+    const reply=path==='/api/chat' ? Story.reply(content) : '当前语音入口是模拟演示。可以用文字和奶奶聊聊。';
     const log=wx.getStorageSync('chatHistory') || [];
     log.push({id:++id,content,reply,time:new Date().toISOString()}); wx.setStorageSync('chatHistory',log);
     Object.assign(data,{reply,replyText:reply});
